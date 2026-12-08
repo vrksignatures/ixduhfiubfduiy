@@ -1,0 +1,45 @@
+name: Build Windows EXE Installer
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build-exe:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v4
+
+      - name: Unzip Source Package
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem -Filter "*.zip" | Select-Object -First 1
+          if (-not $zip) { throw "No ZIP file found in repository root!" }
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath "src" -Force
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Build TimelineCutterPro.exe
+        shell: pwsh
+        working-directory: src/Timeline_Cutter
+        run: |
+          python -m pip install --upgrade pip pyinstaller
+          pyinstaller --onefile --noconsole --name TimelineCutterPro --icon assets/timeline_cutter.ico launcher_stub.py
+
+      - name: Build TimelineCutterPro_Setup.exe (Inno Setup)
+        shell: pwsh
+        working-directory: src/Timeline_Cutter
+        run: |
+          choco install innosetup -y --no-progress
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\TimelineCutterPro.iss
+
+      - name: Upload Setup EXE Only
+        uses: actions/upload-artifact@v4
+        with:
+          name: TimelineCutterPro_Setup
+          path: src/Timeline_Cutter/dist_installer/TimelineCutterPro_Setup.exe
